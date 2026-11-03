@@ -44,7 +44,7 @@ const ProgressHeader = ({
 
       <div className="flex items-center gap-1.5">
         {/* Daily goal - compact */}
-        <div className="hidden sm:flex items-center gap-1 px-2 py-0.5 rounded-md bg-secondary/60 text-[11px]">
+        <div className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-secondary/60 text-[11px]">
           <Target className="w-3 h-3 text-primary" />
           <span className="font-medium text-foreground tabular-nums">{ayahsReadToday}/{dailyGoal}</span>
           <div className="w-8 h-1 rounded-full bg-muted overflow-hidden">

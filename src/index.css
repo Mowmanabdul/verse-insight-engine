@@ -92,6 +92,12 @@
 @layer base {
   * {
     @apply border-border;
+    /* Premium mobile feel: no grey tap flash, no double-tap zoom delay */
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button, a, [role="button"] {
+    touch-action: manipulation;
   }
 
   html {

@@ -21,8 +21,17 @@ const VerseDisplay = ({ surahNumber, onAyahClick, selectedAyah, notedAyahs }: Ve
     isPlayingSurah, play, playSurah, stop, setSurahRange,
   } = useAudioPlayer();
   const [displayMode, setDisplayMode] = useState<DisplayMode>("both");
+  const [scrollProgress, setScrollProgress] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const verseRefs = useRef<Map<number, HTMLElement>>(new Map());
+
+  // Thin gold reading-progress bar
+  const handleScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const max = el.scrollHeight - el.clientHeight;
+    setScrollProgress(max > 0 ? Math.min(1, el.scrollTop / max) : 0);
+  }, []);
 
   // Set surah range when verses load
   useEffect(() => {
@@ -34,6 +43,7 @@ const VerseDisplay = ({ surahNumber, onAyahClick, selectedAyah, notedAyahs }: Ve
   // Stop audio & scroll to top when surah changes
   useEffect(() => {
     stop();
+    setScrollProgress(0);
     scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
   }, [surahNumber]);
 
