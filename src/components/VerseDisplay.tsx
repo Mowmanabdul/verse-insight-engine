@@ -173,6 +173,14 @@ const VerseDisplay = ({ surahNumber, onAyahClick, selectedAyah, notedAyahs }: Ve
         </div>
       </div>
 
+      {/* Reading progress bar */}
+      <div className="h-[2px] shrink-0 bg-transparent" aria-hidden="true">
+        <div
+          className="h-full bg-primary/70 origin-left transition-transform duration-150 ease-out"
+          style={{ transform: `scaleX(${scrollProgress})` }}
+        />
+      </div>
+
       {/* Bismillah */}
       {surahNumber !== 1 && surahNumber !== 9 && (
         <div className="py-6 border-b border-border/20">
@@ -182,7 +190,11 @@ const VerseDisplay = ({ surahNumber, onAyahClick, selectedAyah, notedAyahs }: Ve
       )}
 
       {/* Verses */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto scrollbar-thin px-4 sm:px-8 pb-10">
+      <div
+        ref={scrollRef}
+        onScroll={handleScroll}
+        className="flex-1 overflow-y-auto scrollbar-thin px-4 sm:px-8 pb-10"
+      >
         <div className="max-w-3xl mx-auto">
           {verses.map((ayah, i) => {
             const isPlaying = playingAyah === ayah.number;
