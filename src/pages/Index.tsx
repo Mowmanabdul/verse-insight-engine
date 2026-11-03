@@ -194,7 +194,6 @@ const Index = () => {
     isCurrentAyahSaved,
   };
 
-  const memoCount = notes.filter((n) => n.surah_number === selectedSurah).length;
   const navItems: { key: string; label: string; icon: React.ReactNode; active: boolean; onClick?: () => void; to?: string }[] = [
     {
       key: "surahs", label: showSidebar ? "Close" : "Surahs", icon: showSidebar ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />,
