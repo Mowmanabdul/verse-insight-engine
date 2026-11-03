@@ -210,10 +210,10 @@ const VerseDisplay = ({ surahNumber, onAyahClick, selectedAyah, notedAyahs }: Ve
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: Math.min(i * 0.015, 0.6) }}
                 onClick={() => onAyahClick(ayah)}
-                className={`group relative cursor-pointer px-4 sm:px-6 py-6 rounded-xl transition-all ${
+                className={`group relative cursor-pointer px-4 sm:px-6 py-6 rounded-xl transition-all active:scale-[0.995] ${
                   isHighlighted
                     ? "bg-primary/[0.04] ring-1 ring-primary/20"
-                    : "hover:bg-secondary/30"
+                    : "hover:bg-secondary/30 active:bg-primary/[0.06]"
                 }`}
               >
                 {/* Top meta row: ayah disc + actions */}
@@ -231,7 +231,7 @@ const VerseDisplay = ({ surahNumber, onAyahClick, selectedAyah, notedAyahs }: Ve
                         Note
                       </span>
                     )}
-                    <span className="text-[10px] text-muted-foreground/60 uppercase tracking-wider">
+                    <span className="hidden sm:inline text-[10px] text-muted-foreground/60 uppercase tracking-wider">
                       Juz {ayah.juz} · Page {ayah.page}
                     </span>
                   </div>
