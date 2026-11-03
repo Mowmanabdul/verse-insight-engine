@@ -204,7 +204,7 @@ const Index = () => {
       active: mobileSheetOpen && rightTab === "insights", onClick: () => openMobileTab("insights"),
     },
     {
-      key: "memo", label: `Memo${memoCount > 0 ? "" : ""}`, icon: <Brain className="w-4 h-4" />,
+      key: "memo", label: "Memo", icon: <Brain className="w-4 h-4" />,
       active: mobileSheetOpen && rightTab === "memorize", onClick: () => openMobileTab("memorize"),
     },
     {
