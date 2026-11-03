@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef } from "react";
+import { Link } from "react-router-dom";
+import { AnimatePresence } from "framer-motion";
 import { TranslatedAyah, useSurahVerses } from "@/hooks/useQuranData";
 import { useAuth } from "@/hooks/useAuth";
 import { useProfile } from "@/hooks/useProfile";
@@ -6,12 +8,15 @@ import { useDbInsights } from "@/hooks/useDbInsights";
 import { usePersonalNotes } from "@/hooks/usePersonalNotes";
 import { useReadingSessions } from "@/hooks/useReadingSessions";
 import { useLastRead } from "@/hooks/useLastRead";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { useToast } from "@/hooks/use-toast";
 import SurahList from "@/components/SurahList";
 import VerseDisplay from "@/components/VerseDisplay";
 import ProgressHeader from "@/components/ProgressHeader";
 import RightPanelContent, { RightTab } from "@/components/RightPanelContent";
+import MobileActionDock from "@/components/MobileActionDock";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
-import { Menu, X, Sparkles, Bookmark, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
+import { Menu, X, Sparkles, Brain, Bookmark, BarChart3, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
 
 const Index = () => {
   const { user, signOut } = useAuth();
@@ -20,6 +25,8 @@ const Index = () => {
   const { notes, upsertNote, deleteNote, getNoteForAyah } = usePersonalNotes(user?.id);
   const { logSession } = useReadingSessions(user?.id);
   const { saveLastRead, getLastRead } = useLastRead(user?.id);
+  const isMobile = useIsMobile();
+  const { toast } = useToast();
 
   // Restore last read position
   const lastRead = getLastRead();
@@ -75,10 +82,18 @@ const Index = () => {
       setReadAyahs((prev) => new Set(prev).add(ayah.numberInSurah));
       updateStreak();
       setRightTab("insights");
-      setShowRightPanel(true);
-      setRightCollapsed(false);
-      setMobileSheetOpen(true);
+      if (isMobile) {
+        // On mobile the action dock appears instead of taking over the screen
+      } else {
+        setShowRightPanel(true);
+        setRightCollapsed(false);
+      }
     }
+  };
+
+  const openMobileTab = (tab: RightTab) => {
+    setRightTab(tab);
+    setMobileSheetOpen(true);
   };
 
   useEffect(() => {
@@ -96,6 +111,19 @@ const Index = () => {
       }
     };
   }, []);
+
+  // Celebrate the daily goal once per session
+  const goalCelebratedRef = useRef(false);
+  const dailyGoal = profile?.daily_reading_goal ?? 10;
+  useEffect(() => {
+    if (readAyahs.size >= dailyGoal && !goalCelebratedRef.current) {
+      goalCelebratedRef.current = true;
+      toast({
+        title: "Daily goal complete",
+        description: "BarakAllahu feek — come back tomorrow to keep your streak alive.",
+      });
+    }
+  }, [readAyahs.size, dailyGoal, toast]);
 
   const handleSaveAyahInsight = (content: string) => {
     if (!selectedAyah) return;
@@ -166,6 +194,27 @@ const Index = () => {
     isCurrentAyahSaved,
   };
 
+  const memoCount = notes.filter((n) => n.surah_number === selectedSurah).length;
+  const navItems: { key: string; label: string; icon: React.ReactNode; active: boolean; onClick?: () => void; to?: string }[] = [
+    {
+      key: "surahs", label: showSidebar ? "Close" : "Surahs", icon: showSidebar ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />,
+      active: showSidebar, onClick: () => setShowSidebar(!showSidebar),
+    },
+    {
+      key: "insights", label: "Insights", icon: <Sparkles className="w-4 h-4" />,
+      active: mobileSheetOpen && rightTab === "insights", onClick: () => openMobileTab("insights"),
+    },
+    {
+      key: "memo", label: `Memo${memoCount > 0 ? "" : ""}`, icon: <Brain className="w-4 h-4" />,
+      active: mobileSheetOpen && rightTab === "memorize", onClick: () => openMobileTab("memorize"),
+    },
+    {
+      key: "saved", label: "Saved", icon: <Bookmark className="w-4 h-4" />,
+      active: mobileSheetOpen && rightTab === "saved", onClick: () => openMobileTab("saved"),
+    },
+    { key: "dashboard", label: "Progress", icon: <BarChart3 className="w-4 h-4" />, active: false, to: "/dashboard" },
+  ];
+
   return (
     <div className="h-screen flex flex-col bg-background">
       <ProgressHeader
@@ -230,7 +279,7 @@ const Index = () => {
         )}
 
         {/* Verse display — add bottom padding on mobile for nav bar */}
-        <div className="flex-1 flex flex-col min-w-0 pb-12 md:pb-0">
+        <div className="flex-1 flex flex-col min-w-0 pb-14 md:pb-0">
           <VerseDisplay
             surahNumber={selectedSurah}
             onAyahClick={handleAyahClick}
@@ -239,10 +288,31 @@ const Index = () => {
           />
         </div>
 
+        {/* Mobile action dock — appears when an ayah is selected */}
+        <AnimatePresence>
+          {isMobile && selectedAyah && !mobileSheetOpen && (
+            <MobileActionDock
+              key="dock"
+              surahName={surahName}
+              ayahNumber={selectedAyah.numberInSurah}
+              onOpenTab={openMobileTab}
+              onClose={handleCloseAyah}
+            />
+          )}
+        </AnimatePresence>
+
         {/* Mobile slide-up sheet */}
         <Sheet open={mobileSheetOpen} onOpenChange={setMobileSheetOpen}>
-          <SheetContent side="bottom" className="md:hidden h-[85vh] rounded-t-2xl p-0 bg-card border-border">
-            <RightPanelContent {...panelProps} />
+          <SheetContent
+            side="bottom"
+            className="md:hidden h-[85vh] rounded-t-2xl p-0 bg-card border-border flex flex-col pb-[env(safe-area-inset-bottom)]"
+          >
+            <div className="pt-2 pb-1 flex justify-center shrink-0" aria-hidden="true">
+              <div className="w-10 h-1 rounded-full bg-border" />
+            </div>
+            <div className="flex-1 min-h-0">
+              <RightPanelContent {...panelProps} />
+            </div>
           </SheetContent>
         </Sheet>
 
@@ -305,28 +375,30 @@ const Index = () => {
       </div>
 
       {/* Mobile bottom nav bar — static, no overlay */}
-      <div className="md:hidden flex items-center justify-around border-t border-border bg-card/95 backdrop-blur-sm px-2 py-1.5 shrink-0">
-        <button
-          onClick={() => setShowSidebar(!showSidebar)}
-          className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-lg transition-colors ${showSidebar ? "text-primary" : "text-muted-foreground"}`}
-        >
-          {showSidebar ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-          <span className="text-[9px] font-medium">Surahs</span>
-        </button>
-        <button
-          onClick={() => { setRightTab("insights"); setMobileSheetOpen(true); }}
-          className="flex flex-col items-center gap-0.5 px-3 py-1 rounded-lg text-muted-foreground hover:text-primary transition-colors"
-        >
-          <Sparkles className="w-4 h-4" />
-          <span className="text-[9px] font-medium">Insights</span>
-        </button>
-        <button
-          onClick={() => { setRightTab("saved"); setMobileSheetOpen(true); }}
-          className="flex flex-col items-center gap-0.5 px-3 py-1 rounded-lg text-muted-foreground hover:text-primary transition-colors"
-        >
-          <Bookmark className="w-4 h-4" />
-          <span className="text-[9px] font-medium">Saved</span>
-        </button>
+      <div className="md:hidden flex items-center justify-around border-t border-border bg-card/95 backdrop-blur-sm px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] shrink-0">
+        {navItems.map((item) =>
+          item.to ? (
+            <Link
+              key={item.key}
+              to={item.to}
+              className="flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-lg min-w-[3rem] text-muted-foreground hover:text-primary active:scale-90 transition-all"
+            >
+              {item.icon}
+              <span className="text-[9px] font-medium">{item.label}</span>
+            </Link>
+          ) : (
+            <button
+              key={item.key}
+              onClick={item.onClick}
+              className={`flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-lg min-w-[3rem] transition-all active:scale-90 ${
+                item.active ? "text-primary bg-primary/10" : "text-muted-foreground hover:text-primary"
+              }`}
+            >
+              {item.icon}
+              <span className="text-[9px] font-medium">{item.label}</span>
+            </button>
+          )
+        )}
       </div>
     </div>
   );
