@@ -1,3 +1,4 @@
+import { forwardRef } from "react";
 import { motion } from "framer-motion";
 import { Sparkles, BookOpen, NotebookPen, Brain, Bookmark, X } from "lucide-react";
 import { RightTab } from "@/components/RightPanelContent";
@@ -17,8 +18,10 @@ const actions: { tab: RightTab; label: string; icon: React.ReactNode }[] = [
   { tab: "saved", label: "Saved", icon: <Bookmark className="w-4 h-4" /> },
 ];
 
-const MobileActionDock = ({ surahName, ayahNumber, onOpenTab, onClose }: MobileActionDockProps) => (
+const MobileActionDock = forwardRef<HTMLDivElement, MobileActionDockProps>(
+  ({ surahName, ayahNumber, onOpenTab, onClose }, ref) => (
   <motion.div
+    ref={ref}
     initial={{ y: 24, opacity: 0 }}
     animate={{ y: 0, opacity: 1 }}
     exit={{ y: 24, opacity: 0 }}
