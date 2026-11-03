@@ -21,8 +21,17 @@ const VerseDisplay = ({ surahNumber, onAyahClick, selectedAyah, notedAyahs }: Ve
     isPlayingSurah, play, playSurah, stop, setSurahRange,
   } = useAudioPlayer();
   const [displayMode, setDisplayMode] = useState<DisplayMode>("both");
+  const [scrollProgress, setScrollProgress] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const verseRefs = useRef<Map<number, HTMLElement>>(new Map());
+
+  // Thin gold reading-progress bar
+  const handleScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const max = el.scrollHeight - el.clientHeight;
+    setScrollProgress(max > 0 ? Math.min(1, el.scrollTop / max) : 0);
+  }, []);
 
   // Set surah range when verses load
   useEffect(() => {
@@ -34,6 +43,7 @@ const VerseDisplay = ({ surahNumber, onAyahClick, selectedAyah, notedAyahs }: Ve
   // Stop audio & scroll to top when surah changes
   useEffect(() => {
     stop();
+    setScrollProgress(0);
     scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
   }, [surahNumber]);
 
@@ -163,6 +173,14 @@ const VerseDisplay = ({ surahNumber, onAyahClick, selectedAyah, notedAyahs }: Ve
         </div>
       </div>
 
+      {/* Reading progress bar */}
+      <div className="h-[2px] shrink-0 bg-transparent" aria-hidden="true">
+        <div
+          className="h-full bg-primary/70 origin-left transition-transform duration-150 ease-out"
+          style={{ transform: `scaleX(${scrollProgress})` }}
+        />
+      </div>
+
       {/* Bismillah */}
       {surahNumber !== 1 && surahNumber !== 9 && (
         <div className="py-6 border-b border-border/20">
@@ -172,7 +190,11 @@ const VerseDisplay = ({ surahNumber, onAyahClick, selectedAyah, notedAyahs }: Ve
       )}
 
       {/* Verses */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto scrollbar-thin px-4 sm:px-8 pb-10">
+      <div
+        ref={scrollRef}
+        onScroll={handleScroll}
+        className="flex-1 overflow-y-auto scrollbar-thin px-4 sm:px-8 pb-10"
+      >
         <div className="max-w-3xl mx-auto">
           {verses.map((ayah, i) => {
             const isPlaying = playingAyah === ayah.number;
@@ -188,10 +210,10 @@ const VerseDisplay = ({ surahNumber, onAyahClick, selectedAyah, notedAyahs }: Ve
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: Math.min(i * 0.015, 0.6) }}
                 onClick={() => onAyahClick(ayah)}
-                className={`group relative cursor-pointer px-4 sm:px-6 py-6 rounded-xl transition-all ${
+                className={`group relative cursor-pointer px-4 sm:px-6 py-6 rounded-xl transition-all active:scale-[0.995] ${
                   isHighlighted
                     ? "bg-primary/[0.04] ring-1 ring-primary/20"
-                    : "hover:bg-secondary/30"
+                    : "hover:bg-secondary/30 active:bg-primary/[0.06]"
                 }`}
               >
                 {/* Top meta row: ayah disc + actions */}
@@ -209,7 +231,7 @@ const VerseDisplay = ({ surahNumber, onAyahClick, selectedAyah, notedAyahs }: Ve
                         Note
                       </span>
                     )}
-                    <span className="text-[10px] text-muted-foreground/60 uppercase tracking-wider">
+                    <span className="hidden sm:inline text-[10px] text-muted-foreground/60 uppercase tracking-wider">
                       Juz {ayah.juz} · Page {ayah.page}
                     </span>
                   </div>
