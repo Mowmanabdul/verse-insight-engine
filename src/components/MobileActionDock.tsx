@@ -18,8 +18,7 @@ const actions: { tab: RightTab; label: string; icon: React.ReactNode }[] = [
   { tab: "saved", label: "Saved", icon: <Bookmark className="w-4 h-4" /> },
 ];
 
-const MobileActionDock = forwardRef<HTMLDivElement, MobileActionDockProps>(
-  ({ surahName, ayahNumber, onOpenTab, onClose }, ref) => (
+const MobileActionDock = forwardRef<HTMLDivElement, MobileActionDockProps>(({ surahName, ayahNumber, onOpenTab, onClose }, ref) => (
   <motion.div
     ref={ref}
     initial={{ y: 24, opacity: 0 }}
