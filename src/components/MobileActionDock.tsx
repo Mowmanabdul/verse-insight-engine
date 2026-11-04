@@ -60,6 +60,7 @@ const MobileActionDock = forwardRef<HTMLDivElement, MobileActionDockProps>(
       </button>
     </div>
   </motion.div>
+  );
 );
 
 export default MobileActionDock;
