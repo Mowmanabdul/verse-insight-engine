@@ -1,0 +1,1 @@
+ALTER TABLE public.profiles ADD COLUMN preferred_reciter TEXT NOT NULL DEFAULT 'ar.alafasy';

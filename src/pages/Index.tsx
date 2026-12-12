@@ -9,6 +9,7 @@ import { usePersonalNotes } from "@/hooks/usePersonalNotes";
 import { useReadingSessions } from "@/hooks/useReadingSessions";
 import { useLastRead } from "@/hooks/useLastRead";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { DEFAULT_RECITER_ID } from "@/hooks/useAudioPlayer";
 import { useToast } from "@/hooks/use-toast";
 import SurahList from "@/components/SurahList";
 import VerseDisplay from "@/components/VerseDisplay";
@@ -281,6 +282,7 @@ const Index = () => {
         <div className="flex-1 flex flex-col min-w-0 pb-14 md:pb-0">
           <VerseDisplay
             surahNumber={selectedSurah}
+            reciterId={profile?.preferred_reciter ?? DEFAULT_RECITER_ID}
             onAyahClick={handleAyahClick}
             selectedAyah={selectedAyah?.numberInSurah ?? null}
             notedAyahs={new Set(notes.filter(n => n.surah_number === selectedSurah).map(n => n.ayah_number))}

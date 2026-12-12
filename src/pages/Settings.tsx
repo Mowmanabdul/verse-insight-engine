@@ -4,13 +4,15 @@ import { useProfile } from "@/hooks/useProfile";
 import { useTheme } from "@/hooks/useTheme";
 import { useArabicFontSize } from "@/hooks/useArabicFontSize";
 import { Link } from "react-router-dom";
-import { ArrowLeft, User, Target, Save, Loader2, Palette, Type, LogOut, Sun, Moon } from "lucide-react";
+import { ArrowLeft, User, Target, Save, Loader2, Palette, Type, LogOut, Sun, Moon, Headphones } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
+import { DEFAULT_RECITER_ID, QURAN_RECITERS, ReciterId, getSupportedReciterId } from "@/hooks/useAudioPlayer";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Separator } from "@/components/ui/separator";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 const Settings = () => {
   const { user, signOut } = useAuth();
@@ -20,18 +22,24 @@ const Settings = () => {
 
   const [displayName, setDisplayName] = useState("");
   const [dailyGoal, setDailyGoal] = useState(10);
+  const [preferredReciter, setPreferredReciter] = useState<ReciterId>(DEFAULT_RECITER_ID);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (profile) {
       setDisplayName(profile.display_name || "");
       setDailyGoal(profile.daily_reading_goal);
+      setPreferredReciter(getSupportedReciterId(profile.preferred_reciter));
     }
   }, [profile]);
 
   const handleSave = async () => {
     setSaving(true);
-    await updateProfile({ display_name: displayName.trim() || null, daily_reading_goal: dailyGoal });
+    await updateProfile({
+      display_name: displayName.trim() || null,
+      daily_reading_goal: dailyGoal,
+      preferred_reciter: preferredReciter,
+    });
     toast({ title: "Settings saved", description: "Your preferences have been updated." });
     setSaving(false);
   };
@@ -107,6 +115,29 @@ const Settings = () => {
               onValueChange={(v) => setDailyGoal(v[0])}
             />
             <p className="text-[11px] text-muted-foreground italic">{goalLabel}</p>
+          </div>
+        </Section>
+
+        <Separator className="opacity-60" />
+
+        {/* Recitation */}
+        <Section icon={<Headphones className="w-4 h-4" />} title="Recitation">
+          <div className="space-y-2.5">
+            <Field label="Preferred reciter">
+              <Select value={preferredReciter} onValueChange={(value) => setPreferredReciter(value as ReciterId)}>
+                <SelectTrigger aria-label="Preferred reciter">
+                  <SelectValue placeholder="Choose a reciter" />
+                </SelectTrigger>
+                <SelectContent>
+                  {QURAN_RECITERS.map((reciter) => (
+                    <SelectItem key={reciter.id} value={reciter.id}>{reciter.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <p className="text-[11px] text-muted-foreground">
+              Used for both per-ayah playback and full-surah recitation.
+            </p>
           </div>
         </Section>
 

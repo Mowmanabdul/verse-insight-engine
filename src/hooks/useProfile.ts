@@ -6,6 +6,7 @@ export interface Profile {
   display_name: string | null;
   avatar_url: string | null;
   daily_reading_goal: number;
+  preferred_reciter: string;
   current_streak: number;
   longest_streak: number;
   last_read_date: string | null;
@@ -28,7 +29,7 @@ export function useProfile(userId: string | undefined) {
 
   useEffect(() => { fetchProfile(); }, [fetchProfile]);
 
-  const updateProfile = useCallback(async (updates: Partial<Pick<Profile, "display_name" | "daily_reading_goal">>) => {
+  const updateProfile = useCallback(async (updates: Partial<Pick<Profile, "display_name" | "daily_reading_goal" | "preferred_reciter">>) => {
     if (!userId) return;
     await supabase.from("profiles").update(updates).eq("id", userId);
     await fetchProfile();

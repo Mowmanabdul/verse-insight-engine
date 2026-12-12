@@ -9,17 +9,18 @@ type DisplayMode = "both" | "arabic" | "english";
 
 interface VerseDisplayProps {
   surahNumber: number;
+  reciterId: string;
   onAyahClick: (ayah: TranslatedAyah) => void;
   selectedAyah: number | null;
   notedAyahs?: Set<number>;
 }
 
-const VerseDisplay = ({ surahNumber, onAyahClick, selectedAyah, notedAyahs }: VerseDisplayProps) => {
+const VerseDisplay = ({ surahNumber, reciterId, onAyahClick, selectedAyah, notedAyahs }: VerseDisplayProps) => {
   const { verses, loading, surahInfo } = useSurahVerses(surahNumber);
   const {
     playingAyah, isLoading: audioLoading, playMode, setPlayMode,
     isPlayingSurah, play, playSurah, stop, setSurahRange,
-  } = useAudioPlayer();
+  } = useAudioPlayer(reciterId);
   const [displayMode, setDisplayMode] = useState<DisplayMode>("both");
   const [scrollProgress, setScrollProgress] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);

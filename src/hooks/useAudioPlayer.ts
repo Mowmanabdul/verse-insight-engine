@@ -1,6 +1,27 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 
-const AUDIO_BASE = "https://cdn.islamic.network/quran/audio/128/ar.alafasy";
+const AUDIO_CDN_BASE = "https://cdn.islamic.network/quran/audio";
+
+export const QURAN_RECITERS = [
+  { id: "ar.alafasy", label: "Mishary Rashid Alafasy", bitrate: 128 },
+  { id: "ar.husary", label: "Mahmoud Khalil Al-Husary", bitrate: 128 },
+  { id: "ar.abdulbasitmurattal", label: "Abdul Basit Abdul Samad (Murattal)", bitrate: 192 },
+  { id: "ar.shaatree", label: "Abu Bakr Ash-Shaatree", bitrate: 128 },
+  { id: "ar.mahermuaiqly", label: "Maher Al-Muaiqly", bitrate: 128 },
+  { id: "ar.minshawi", label: "Muhammad Siddiq al-Minshawi", bitrate: 128 },
+] as const;
+
+export type ReciterId = (typeof QURAN_RECITERS)[number]["id"];
+export const DEFAULT_RECITER_ID: ReciterId = "ar.alafasy";
+
+export function getSupportedReciterId(reciterId?: string | null): ReciterId {
+  return QURAN_RECITERS.find((reciter) => reciter.id === reciterId)?.id ?? DEFAULT_RECITER_ID;
+}
+
+export function getReciterAudioUrl(reciterId: string | null | undefined, ayahNumber: number): string {
+  const selected = QURAN_RECITERS.find((reciter) => reciter.id === reciterId) ?? QURAN_RECITERS[0];
+  return `${AUDIO_CDN_BASE}/${selected.bitrate}/${selected.id}/${ayahNumber}.mp3`;
+}
 
 export type PlayMode = "ayah" | "surah";
 
@@ -9,7 +30,7 @@ interface SurahRange {
   lastGlobal: number;  // global ayah number of last ayah in surah
 }
 
-export function useAudioPlayer() {
+export function useAudioPlayer(reciterId: string = DEFAULT_RECITER_ID) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playingAyah, setPlayingAyah] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -32,7 +53,7 @@ export function useAudioPlayer() {
     setIsLoading(true);
     setPlayingAyah(globalAyahNumber);
 
-    audio.src = `${AUDIO_BASE}/${globalAyahNumber}.mp3`;
+    audio.src = getReciterAudioUrl(reciterId, globalAyahNumber);
 
     audio.oncanplaythrough = () => setIsLoading(false);
     audio.onerror = () => {
@@ -58,7 +79,7 @@ export function useAudioPlayer() {
       setIsLoading(false);
       setIsPlayingSurah(false);
     });
-  }, []);
+  }, [reciterId]);
 
   const stop = useCallback(() => {
     if (audioRef.current) {

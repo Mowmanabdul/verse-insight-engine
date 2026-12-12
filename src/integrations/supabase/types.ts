@@ -64,6 +64,7 @@ export type Database = {
           id: string
           last_read_date: string | null
           longest_streak: number
+          preferred_reciter: string
           updated_at: string
         }
         ComputedFields: never
@@ -76,6 +77,7 @@ export type Database = {
           id: string
           last_read_date?: string | null
           longest_streak?: number
+          preferred_reciter?: string
           updated_at?: string
         }
         Update: {
@@ -87,6 +89,7 @@ export type Database = {
           id?: string
           last_read_date?: string | null
           longest_streak?: number
+          preferred_reciter?: string
           updated_at?: string
         }
         Relationships: []
