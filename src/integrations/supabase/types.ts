@@ -27,6 +27,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           arabic_text?: string | null
           ayah_number: number
@@ -65,6 +66,7 @@ export type Database = {
           longest_streak: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           created_at?: string
@@ -100,6 +102,7 @@ export type Database = {
           surah_number: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           ayahs_read?: number[]
           created_at?: string
@@ -135,6 +138,7 @@ export type Database = {
           type: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           arabic_text?: string | null
           ayah_number?: number | null
