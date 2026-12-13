@@ -31,7 +31,11 @@ interface SurahRange {
 }
 
 export function useAudioPlayer(reciterId: string = DEFAULT_RECITER_ID) {
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioPoolRef = useRef<[HTMLAudioElement, HTMLAudioElement] | null>(null);
+  const audioAyahRef = useRef(new WeakMap<HTMLAudioElement, number>());
+  const activeAudioIndexRef = useRef(0);
+  const currentAyahRef = useRef<number | null>(null);
+  const playAyahRef = useRef<(globalAyahNumber: number, isAdvance?: boolean) => void>(() => {});
   const [playingAyah, setPlayingAyah] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [playMode, setPlayMode] = useState<PlayMode>("ayah");
@@ -42,51 +46,143 @@ export function useAudioPlayer(reciterId: string = DEFAULT_RECITER_ID) {
   const playModeRef = useRef<PlayMode>("ayah");
   playModeRef.current = playMode;
 
-  const playAyah = useCallback((globalAyahNumber: number) => {
-    if (!audioRef.current) {
-      audioRef.current = new Audio();
+  const getAudioPool = useCallback((): [HTMLAudioElement, HTMLAudioElement] => {
+    if (!audioPoolRef.current) {
+      const first = new Audio();
+      const second = new Audio();
+      first.preload = "auto";
+      second.preload = "auto";
+      audioPoolRef.current = [first, second];
     }
+    return audioPoolRef.current;
+  }, []);
 
-    const audio = audioRef.current;
-    audio.pause();
-
-    setIsLoading(true);
-    setPlayingAyah(globalAyahNumber);
-
-    audio.src = getReciterAudioUrl(reciterId, globalAyahNumber);
-
-    audio.oncanplaythrough = () => setIsLoading(false);
+  const configureAudio = useCallback((audio: HTMLAudioElement, globalAyahNumber: number) => {
+    audioAyahRef.current.set(audio, globalAyahNumber);
+    audio.oncanplaythrough = () => {
+      if (currentAyahRef.current === globalAyahNumber && audio === audioPoolRef.current?.[activeAudioIndexRef.current]) {
+        setIsLoading(false);
+      }
+    };
+    audio.onplaying = () => {
+      if (currentAyahRef.current === globalAyahNumber && audio === audioPoolRef.current?.[activeAudioIndexRef.current]) {
+        setIsLoading(false);
+      }
+    };
     audio.onerror = () => {
+      if (audio !== audioPoolRef.current?.[activeAudioIndexRef.current] || currentAyahRef.current !== globalAyahNumber) return;
+      currentAyahRef.current = null;
       setPlayingAyah(null);
       setIsLoading(false);
       setIsPlayingSurah(false);
     };
-
     audio.onended = () => {
-      // In surah mode, auto-advance to next ayah
+      if (audio !== audioPoolRef.current?.[activeAudioIndexRef.current] || currentAyahRef.current !== globalAyahNumber) return;
+
       const range = surahRangeRef.current;
       if (playModeRef.current === "surah" && range && globalAyahNumber < range.lastGlobal) {
-        playAyah(globalAyahNumber + 1);
+        playAyahRef.current(globalAyahNumber + 1, true);
       } else {
+        currentAyahRef.current = null;
         setPlayingAyah(null);
         setIsLoading(false);
         setIsPlayingSurah(false);
       }
     };
+  }, []);
+
+  const preloadNextAyah = useCallback((globalAyahNumber: number) => {
+    const range = surahRangeRef.current;
+    if (playModeRef.current !== "surah" || !range || globalAyahNumber >= range.lastGlobal) return;
+
+    const pool = getAudioPool();
+    const standbyIndex = 1 - activeAudioIndexRef.current;
+    const standby = pool[standbyIndex];
+    const nextAyah = globalAyahNumber + 1;
+    if (audioAyahRef.current.get(standby) === nextAyah) return;
+
+    standby.pause();
+    standby.oncanplaythrough = null;
+    standby.onplaying = null;
+    standby.onended = null;
+    standby.onerror = null;
+    standby.removeAttribute("src");
+    audioAyahRef.current.delete(standby);
+
+    configureAudio(standby, nextAyah);
+    standby.src = getReciterAudioUrl(reciterId, nextAyah);
+    standby.load();
+  }, [configureAudio, getAudioPool, reciterId]);
+
+  const playAyah = useCallback((globalAyahNumber: number, isAdvance = false) => {
+    const pool = getAudioPool();
+    let activeIndex = activeAudioIndexRef.current;
+
+    if (!isAdvance) {
+      pool.forEach((audio) => {
+        audio.pause();
+        audio.oncanplaythrough = null;
+        audio.onplaying = null;
+        audio.onended = null;
+        audio.onerror = null;
+        audio.removeAttribute("src");
+        audioAyahRef.current.delete(audio);
+      });
+      activeIndex = 0;
+      activeAudioIndexRef.current = activeIndex;
+    } else {
+      const preloadedIndex = 1 - activeIndex;
+      if (audioAyahRef.current.get(pool[preloadedIndex]) === globalAyahNumber) {
+        activeIndex = preloadedIndex;
+        activeAudioIndexRef.current = activeIndex;
+      }
+    }
+
+    const audio = pool[activeIndex];
+    const alreadyPreloaded = audioAyahRef.current.get(audio) === globalAyahNumber;
+    if (!alreadyPreloaded) {
+      audio.pause();
+      audio.oncanplaythrough = null;
+      audio.onplaying = null;
+      audio.onended = null;
+      audio.onerror = null;
+      audio.removeAttribute("src");
+      configureAudio(audio, globalAyahNumber);
+      audio.src = getReciterAudioUrl(reciterId, globalAyahNumber);
+      audio.load();
+    } else {
+      configureAudio(audio, globalAyahNumber);
+    }
+
+    currentAyahRef.current = globalAyahNumber;
+    setIsLoading(audio.readyState < HTMLMediaElement.HAVE_FUTURE_DATA);
+    setPlayingAyah(globalAyahNumber);
 
     audio.play().catch(() => {
+      if (currentAyahRef.current !== globalAyahNumber || audio !== pool[activeAudioIndexRef.current]) return;
+      currentAyahRef.current = null;
       setPlayingAyah(null);
       setIsLoading(false);
       setIsPlayingSurah(false);
     });
-  }, [reciterId]);
+
+    preloadNextAyah(globalAyahNumber);
+  }, [configureAudio, getAudioPool, preloadNextAyah, reciterId]);
+  playAyahRef.current = playAyah;
 
   const stop = useCallback(() => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.onended = null;
-      audioRef.current.src = "";
-    }
+    const pool = audioPoolRef.current;
+    pool?.forEach((audio) => {
+      audio.pause();
+      audio.oncanplaythrough = null;
+      audio.onplaying = null;
+      audio.onended = null;
+      audio.onerror = null;
+      audio.removeAttribute("src");
+      audioAyahRef.current.delete(audio);
+    });
+    currentAyahRef.current = null;
+    activeAudioIndexRef.current = 0;
     setPlayingAyah(null);
     setIsLoading(false);
     setIsPlayingSurah(false);
@@ -119,11 +215,14 @@ export function useAudioPlayer(reciterId: string = DEFAULT_RECITER_ID) {
   // Cleanup on unmount
   useEffect(() => {
     return () => {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current.onended = null;
-        audioRef.current.src = "";
-      }
+      audioPoolRef.current?.forEach((audio) => {
+        audio.pause();
+        audio.oncanplaythrough = null;
+        audio.onplaying = null;
+        audio.onended = null;
+        audio.onerror = null;
+        audio.removeAttribute("src");
+      });
     };
   }, []);
 

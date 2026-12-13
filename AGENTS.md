@@ -1,0 +1,1 @@
+- Continuous Quran audio uses two HTMLAudioElement buffers so the next ayah is downloaded before verse transitions.
