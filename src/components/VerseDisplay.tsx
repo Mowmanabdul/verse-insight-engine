@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { useSurahVerses, TranslatedAyah } from "@/hooks/useQuranData";
 import { useAudioPlayer, PlayMode } from "@/hooks/useAudioPlayer";
 import { motion } from "framer-motion";
-import { Play, Pause, Loader2, Volume2, Square } from "lucide-react";
+import { Play, Pause, Loader2, Volume2, Square, SkipBack, SkipForward } from "lucide-react";
 import VerseMarkdown from "@/components/VerseMarkdown";
 
 type DisplayMode = "both" | "arabic" | "english";
@@ -18,8 +18,9 @@ interface VerseDisplayProps {
 const VerseDisplay = ({ surahNumber, reciterId, onAyahClick, selectedAyah, notedAyahs }: VerseDisplayProps) => {
   const { verses, loading, surahInfo } = useSurahVerses(surahNumber);
   const {
-    playingAyah, isLoading: audioLoading, playMode, setPlayMode,
-    isPlayingSurah, play, playSurah, stop, setSurahRange,
+    playingAyah, isLoading: audioLoading, isPaused, playMode, setPlayMode,
+    isPlayingSurah, playbackRate, canGoNext, play, playSurah, stop,
+    togglePlayback, setPlaybackRate, nextAyah, previousAyah, setSurahRange,
   } = useAudioPlayer(reciterId);
   const [displayMode, setDisplayMode] = useState<DisplayMode>("both");
   const [scrollProgress, setScrollProgress] = useState(0);
@@ -91,6 +92,9 @@ const VerseDisplay = ({ surahNumber, reciterId, onAyahClick, selectedAyah, noted
     if (verses.length === 0) return;
     playSurah(verses[0].number, verses[verses.length - 1].number);
   };
+
+  const currentPlayingVerse = verses.find((ayah) => ayah.number === playingAyah);
+  const playbackSpeeds = [0.75, 1, 1.25, 1.5];
 
   if (loading) {
     return (
@@ -198,10 +202,11 @@ const VerseDisplay = ({ surahNumber, reciterId, onAyahClick, selectedAyah, noted
       >
         <div className="max-w-3xl mx-auto">
           {verses.map((ayah, i) => {
-            const isPlaying = playingAyah === ayah.number;
+            const isCurrentAudio = playingAyah === ayah.number;
+            const isPlaying = isCurrentAudio && !isPaused;
             const isSelected = selectedAyah === ayah.numberInSurah;
             const hasNote = notedAyahs?.has(ayah.numberInSurah) ?? false;
-            const isHighlighted = isPlaying || isSelected;
+            const isHighlighted = isCurrentAudio || isSelected;
 
             return (
               <motion.article
@@ -257,7 +262,7 @@ const VerseDisplay = ({ surahNumber, reciterId, onAyahClick, selectedAyah, noted
                         )}
                       </button>
                     )}
-                    {playMode === "surah" && isPlaying && (
+                    {playMode === "surah" && isCurrentAudio && !isPaused && (
                       <Volume2 className="w-3.5 h-3.5 text-primary animate-pulse" />
                     )}
                   </div>
@@ -297,6 +302,82 @@ const VerseDisplay = ({ surahNumber, reciterId, onAyahClick, selectedAyah, noted
           })}
         </div>
       </div>
+
+      {playingAyah !== null && (
+        <div
+          data-testid="audio-mini-player"
+          className="shrink-0 border-t border-border bg-card/95 backdrop-blur-sm px-3 py-2"
+        >
+          <div className="mx-auto flex max-w-3xl items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <Volume2 className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-xs font-medium text-foreground">
+                  {surahInfo?.englishName ?? "Quran recitation"}
+                </p>
+                <p className="truncate text-[10px] text-muted-foreground">
+                  Ayah {currentPlayingVerse?.numberInSurah ?? playingAyah}
+                  {isPaused ? " · Paused" : isPlayingSurah ? " · Full Surah" : ""}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={previousAyah}
+                aria-label="Previous ayah"
+                className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+              >
+                <SkipBack className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={togglePlayback}
+                aria-label={isPaused ? "Resume recitation" : "Pause recitation"}
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm transition-transform active:scale-95"
+              >
+                {audioLoading && !isPaused ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : isPaused ? (
+                  <Play className="ml-0.5 h-4 w-4" />
+                ) : (
+                  <Pause className="h-4 w-4" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={nextAyah}
+                disabled={!canGoNext}
+                aria-label="Next ayah"
+                className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35"
+              >
+                <SkipForward className="h-4 w-4" />
+              </button>
+              <select
+                aria-label="Playback speed"
+                value={playbackRate}
+                onChange={(event) => setPlaybackRate(Number(event.target.value))}
+                className="ml-1 h-8 rounded-md border border-border bg-background px-1.5 text-[11px] text-foreground outline-none focus:ring-1 focus:ring-ring"
+              >
+                {playbackSpeeds.map((speed) => (
+                  <option key={speed} value={speed}>{speed}x</option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={stop}
+                aria-label="Stop recitation"
+                className="ml-0.5 flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+              >
+                <Square className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
