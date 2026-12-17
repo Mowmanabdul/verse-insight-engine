@@ -110,28 +110,28 @@ const VerseDisplay = ({ surahNumber, reciterId, onAyahClick, selectedAyah, noted
   return (
     <div className="flex-1 flex flex-col h-full">
       {/* Compact surah header + controls in one bar */}
-      <div className="px-3 py-2 border-b border-border flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <div className="px-3 py-1.5 sm:py-2 border-b border-border flex flex-nowrap items-center gap-x-2 sm:gap-x-3 overflow-x-auto">
         {surahInfo && (
-          <div className="flex items-center gap-2 mr-auto min-w-0">
-            <h2 className="font-arabic text-lg text-primary gold-glow shrink-0">{surahInfo.name}</h2>
-            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground truncate">
-              <span className="truncate">{surahInfo.englishName}</span>
-              <span className="text-border">·</span>
-              <span className={`px-1.5 py-px rounded font-medium ${
+          <div className="flex items-center gap-1.5 sm:gap-2 mr-auto min-w-0">
+            <h2 className="font-arabic text-base sm:text-lg text-primary gold-glow shrink-0">{surahInfo.name}</h2>
+            <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] text-muted-foreground min-w-0 truncate">
+              <span className="hidden sm:inline truncate">{surahInfo.englishName}</span>
+              <span className="hidden sm:inline text-border">·</span>
+              <span className={`hidden sm:inline px-1.5 py-px rounded font-medium ${
                 surahInfo.revelationType === "Meccan"
                   ? "bg-primary/10 text-primary/70"
                   : "bg-accent/30 text-accent-foreground/70"
               }`}>
                 {surahInfo.revelationType}
               </span>
-              <span>{surahInfo.numberOfAyahs} Ayahs</span>
+              <span className="whitespace-nowrap">{surahInfo.numberOfAyahs} <span className="hidden sm:inline">Ayahs</span><span className="sm:hidden">āyāt</span></span>
             </div>
           </div>
         )}
 
         {/* Controls */}
-        <div className="flex items-center gap-1.5">
-          <div className="flex items-center bg-secondary/50 rounded-md p-px">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+          <div className="hidden md:flex items-center bg-secondary/50 rounded-md p-px">
             {displayModes.map((m) => (
               <button
                 key={m.value}
@@ -147,7 +147,18 @@ const VerseDisplay = ({ surahNumber, reciterId, onAyahClick, selectedAyah, noted
             ))}
           </div>
 
-          <div className="flex items-center bg-secondary/50 rounded-md p-px">
+          <select
+            aria-label="Verse display mode"
+            value={displayMode}
+            onChange={(event) => setDisplayMode(event.target.value as DisplayMode)}
+            className="md:hidden h-7 w-[4.25rem] rounded-md border border-border bg-background px-1 text-[10px] text-foreground outline-none focus:ring-1 focus:ring-ring"
+          >
+            <option value="both">Both</option>
+            <option value="arabic">Arabic</option>
+            <option value="english">English</option>
+          </select>
+
+          <div className="hidden md:flex items-center bg-secondary/50 rounded-md p-px">
             {playModes.map((m) => (
               <button
                 key={m.value}
@@ -163,16 +174,31 @@ const VerseDisplay = ({ surahNumber, reciterId, onAyahClick, selectedAyah, noted
             ))}
           </div>
 
+          <select
+            aria-label="Playback mode"
+            value={playMode}
+            onChange={(event) => {
+              const mode = event.target.value as PlayMode;
+              setPlayMode(mode);
+              if (isPlayingSurah) stop();
+            }}
+            className="md:hidden h-7 w-[4.5rem] rounded-md border border-border bg-background px-1 text-[10px] text-foreground outline-none focus:ring-1 focus:ring-ring"
+          >
+            <option value="ayah">Per Ayah</option>
+            <option value="surah">Full Surah</option>
+          </select>
+
           {playMode === "surah" && (
             <button
               onClick={handlePlaySurah}
+              aria-label={isPlayingSurah ? "Stop full surah playback" : "Play full surah"}
               className={`flex items-center gap-1 px-2 py-1 text-[11px] rounded-md transition-all ${
                 isPlayingSurah
                   ? "bg-destructive text-destructive-foreground"
                   : "bg-primary text-primary-foreground hover:bg-primary/90"
               }`}
             >
-              {isPlayingSurah ? <><Square className="w-2.5 h-2.5" /> Stop</> : <><Volume2 className="w-2.5 h-2.5" /> Play</>}
+              {isPlayingSurah ? <><Square className="w-2.5 h-2.5" /><span className="hidden md:inline">Stop</span></> : <><Volume2 className="w-2.5 h-2.5" /><span className="hidden md:inline">Play</span></>}
             </button>
           )}
         </div>
@@ -186,14 +212,6 @@ const VerseDisplay = ({ surahNumber, reciterId, onAyahClick, selectedAyah, noted
         />
       </div>
 
-      {/* Bismillah */}
-      {surahNumber !== 1 && surahNumber !== 9 && (
-        <div className="py-6 border-b border-border/20">
-          <div className="bismillah-ornament">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>
-          <div className="verse-ornament mt-2"><span>۞</span></div>
-        </div>
-      )}
-
       {/* Verses */}
       <div
         ref={scrollRef}
@@ -201,6 +219,14 @@ const VerseDisplay = ({ surahNumber, reciterId, onAyahClick, selectedAyah, noted
         className="flex-1 overflow-y-auto scrollbar-thin px-4 sm:px-8 pb-10"
       >
         <div className="max-w-3xl mx-auto">
+          {/* Bismillah scrolls away naturally as the reader moves through the surah. */}
+          {surahNumber !== 1 && surahNumber !== 9 && (
+            <div className="py-3 sm:py-6 border-b border-border/20">
+              <div className="bismillah-ornament">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>
+              <div className="verse-ornament mt-2"><span>۞</span></div>
+            </div>
+          )}
+
           {verses.map((ayah, i) => {
             const isCurrentAudio = playingAyah === ayah.number;
             const isPlaying = isCurrentAudio && !isPaused;
