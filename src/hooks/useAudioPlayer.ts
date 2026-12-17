@@ -46,10 +46,16 @@ export function useAudioPlayer(reciterId: string = DEFAULT_RECITER_ID) {
   const [isLoading, setIsLoading] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [playMode, setPlayMode] = useState<PlayMode>("ayah");
+  const playModeRef = useRef<PlayMode>("ayah");
   const [isPlayingSurah, setIsPlayingSurah] = useState(false);
   const [playbackRate, setPlaybackRateState] = useState(1);
 
   const surahRangeRef = useRef<SurahRange | null>(null);
+
+  const updatePlayMode = useCallback((mode: PlayMode) => {
+    playModeRef.current = mode;
+    setPlayMode(mode);
+  }, []);
 
   const getAudioPool = useCallback((): [HTMLAudioElement, HTMLAudioElement] => {
     if (!audioPoolRef.current) {
@@ -369,7 +375,7 @@ export function useAudioPlayer(reciterId: string = DEFAULT_RECITER_ID) {
     isLoading,
     isPaused,
     playMode,
-    setPlayMode,
+    setPlayMode: updatePlayMode,
     isPlayingSurah,
     playbackRate,
     canGoNext,
