@@ -25,7 +25,8 @@ export function getReciterAudioUrl(reciterId: string | null | undefined, ayahNum
 
 export type PlayMode = "ayah" | "surah";
 
-const EARLY_HANDOFF_SECONDS = 0.1;
+// Start the standby stream near the reciter's natural phrase ending, before MP3 tail padding.
+const EARLY_HANDOFF_SECONDS = 0.22;
 
 interface SurahRange {
   firstGlobal: number; // global ayah number of first ayah in surah
@@ -42,6 +43,10 @@ export function useAudioPlayer(reciterId: string = DEFAULT_RECITER_ID) {
   const isPausedRef = useRef(false);
   const playbackRateRef = useRef(1);
   const advanceTimerRef = useRef<number | null>(null);
+  const playbackSessionRef = useRef(0);
+  const prefetchedAudioBlobsRef = useRef(new Map<string, Blob>());
+  const pendingPrefetchesRef = useRef(new Set<string>());
+  const objectUrlsByAudioRef = useRef(new WeakMap<HTMLAudioElement, string>());
   const [playingAyah, setPlayingAyah] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
@@ -68,6 +73,39 @@ export function useAudioPlayer(reciterId: string = DEFAULT_RECITER_ID) {
     return audioPoolRef.current;
   }, []);
 
+  const clearAudioElement = useCallback((audio: HTMLAudioElement) => {
+    audio.pause();
+    audio.oncanplaythrough = null;
+    audio.onplaying = null;
+    audio.onended = null;
+    audio.onerror = null;
+    audio.ontimeupdate = null;
+    audio.removeAttribute("src");
+    const objectUrl = objectUrlsByAudioRef.current.get(audio);
+    if (objectUrl) {
+      URL.revokeObjectURL(objectUrl);
+      objectUrlsByAudioRef.current.delete(audio);
+    }
+    audioAyahRef.current.delete(audio);
+  }, []);
+
+  const setAudioSource = useCallback((audio: HTMLAudioElement, globalAyahNumber: number) => {
+    const cacheKey = `${reciterId}:${globalAyahNumber}`;
+    const cachedBlob = prefetchedAudioBlobsRef.current.get(cacheKey);
+    if (cachedBlob) {
+      try {
+        const objectUrl = URL.createObjectURL(cachedBlob);
+        objectUrlsByAudioRef.current.set(audio, objectUrl);
+        prefetchedAudioBlobsRef.current.delete(cacheKey);
+        audio.src = objectUrl;
+        return;
+      } catch {
+        // Keep normal CDN playback as a fallback if local blob URLs are unavailable.
+      }
+    }
+    audio.src = getReciterAudioUrl(reciterId, globalAyahNumber);
+  }, [reciterId]);
+
   const clearAdvanceTimer = useCallback(() => {
     if (advanceTimerRef.current !== null) {
       window.clearInterval(advanceTimerRef.current);
@@ -84,6 +122,59 @@ export function useAudioPlayer(reciterId: string = DEFAULT_RECITER_ID) {
     isPausedRef.current = value;
     setIsPaused(value);
   }, []);
+
+  // Warm one additional verse beyond the standby audio element. The two audio
+  // elements still handle playback; this small bounded cache helps short verses
+  // whose next stream has less time to download.
+  const prefetchBeyondStandby = useCallback((globalAyahNumber: number) => {
+    const range = surahRangeRef.current;
+    if (!isPlayingSurahRef.current || !range) return;
+
+    const nextBeyondStandby = globalAyahNumber + 2;
+    if (nextBeyondStandby > range.lastGlobal) return;
+
+    const pool = getAudioPool();
+    if (pool.some((audio) => audioAyahRef.current.get(audio) === nextBeyondStandby)) return;
+
+    const cacheKey = `${reciterId}:${nextBeyondStandby}`;
+    if (prefetchedAudioBlobsRef.current.has(cacheKey) || pendingPrefetchesRef.current.has(cacheKey)) return;
+
+    const session = playbackSessionRef.current;
+    pendingPrefetchesRef.current.add(cacheKey);
+    void fetch(getReciterAudioUrl(reciterId, nextBeyondStandby), { mode: "cors", cache: "force-cache" })
+      .then((response) => response.ok ? response.blob() : null)
+      .then((blob) => {
+        if (!blob || session !== playbackSessionRef.current || !isPlayingSurahRef.current) return;
+
+        const currentAyah = currentAyahRef.current ?? globalAyahNumber;
+        const reciterPrefix = `${reciterId}:`;
+        for (const key of prefetchedAudioBlobsRef.current.keys()) {
+          const cachedAyah = Number(key.slice(reciterPrefix.length));
+          if (!key.startsWith(reciterPrefix) || cachedAyah <= currentAyah || cachedAyah > currentAyah + 3) {
+            prefetchedAudioBlobsRef.current.delete(key);
+          }
+        }
+        prefetchedAudioBlobsRef.current.set(cacheKey, blob);
+
+        // If the standby element is already requesting this verse and still
+        // lacks future data, switch it to the completed in-memory download.
+        const standby = pool[1 - activeAudioIndexRef.current];
+        if (
+          audioAyahRef.current.get(standby) === nextBeyondStandby &&
+          standby.readyState < HTMLMediaElement.HAVE_FUTURE_DATA &&
+          !objectUrlsByAudioRef.current.has(standby)
+        ) {
+          standby.pause();
+          standby.removeAttribute("src");
+          setAudioSource(standby, nextBeyondStandby);
+          standby.load();
+        }
+      })
+      .catch(() => {
+        // Native audio streaming remains available when this optional warm-up fails.
+      })
+      .finally(() => pendingPrefetchesRef.current.delete(cacheKey));
+  }, [getAudioPool, reciterId, setAudioSource]);
 
   const maybeAdvanceAtBoundary = useCallback((audio: HTMLAudioElement, globalAyahNumber: number) => {
     const pool = audioPoolRef.current;
@@ -134,6 +225,8 @@ export function useAudioPlayer(reciterId: string = DEFAULT_RECITER_ID) {
       setIsLoading(false);
       setPaused(false);
       setSurahPlaying(false);
+      playbackSessionRef.current += 1;
+      prefetchedAudioBlobsRef.current.clear();
     };
     audio.onended = () => {
       if (audio !== audioPoolRef.current?.[activeAudioIndexRef.current] || currentAyahRef.current !== globalAyahNumber) return;
@@ -148,6 +241,8 @@ export function useAudioPlayer(reciterId: string = DEFAULT_RECITER_ID) {
         setIsLoading(false);
         setPaused(false);
         setSurahPlaying(false);
+        playbackSessionRef.current += 1;
+        prefetchedAudioBlobsRef.current.clear();
       }
     };
     audio.ontimeupdate = () => maybeAdvanceAtBoundary(audio, globalAyahNumber);
@@ -163,20 +258,13 @@ export function useAudioPlayer(reciterId: string = DEFAULT_RECITER_ID) {
     const nextAyah = globalAyahNumber + 1;
     if (audioAyahRef.current.get(standby) === nextAyah) return;
 
-    standby.pause();
-    standby.oncanplaythrough = null;
-    standby.onplaying = null;
-    standby.onended = null;
-    standby.onerror = null;
-    standby.ontimeupdate = null;
-    standby.removeAttribute("src");
-    audioAyahRef.current.delete(standby);
+    clearAudioElement(standby);
 
     configureAudio(standby, nextAyah);
     standby.playbackRate = playbackRateRef.current;
-    standby.src = getReciterAudioUrl(reciterId, nextAyah);
+    setAudioSource(standby, nextAyah);
     standby.load();
-  }, [configureAudio, getAudioPool, reciterId]);
+  }, [clearAudioElement, configureAudio, getAudioPool, setAudioSource]);
 
   const playAyah = useCallback((globalAyahNumber: number, isAdvance = false) => {
     const pool = getAudioPool();
@@ -185,15 +273,10 @@ export function useAudioPlayer(reciterId: string = DEFAULT_RECITER_ID) {
     clearAdvanceTimer();
 
     if (!isAdvance) {
+      playbackSessionRef.current += 1;
+      prefetchedAudioBlobsRef.current.clear();
       pool.forEach((audio) => {
-        audio.pause();
-        audio.oncanplaythrough = null;
-        audio.onplaying = null;
-        audio.onended = null;
-        audio.onerror = null;
-        audio.ontimeupdate = null;
-        audio.removeAttribute("src");
-        audioAyahRef.current.delete(audio);
+        clearAudioElement(audio);
       });
       activeIndex = 0;
       activeAudioIndexRef.current = activeIndex;
@@ -208,16 +291,10 @@ export function useAudioPlayer(reciterId: string = DEFAULT_RECITER_ID) {
     const audio = pool[activeIndex];
     const alreadyPreloaded = audioAyahRef.current.get(audio) === globalAyahNumber;
     if (!alreadyPreloaded) {
-      audio.pause();
-      audio.oncanplaythrough = null;
-      audio.onplaying = null;
-      audio.onended = null;
-      audio.onerror = null;
-      audio.ontimeupdate = null;
-      audio.removeAttribute("src");
+      clearAudioElement(audio);
       configureAudio(audio, globalAyahNumber);
       audio.playbackRate = playbackRateRef.current;
-      audio.src = getReciterAudioUrl(reciterId, globalAyahNumber);
+      setAudioSource(audio, globalAyahNumber);
       audio.load();
     } else {
       configureAudio(audio, globalAyahNumber);
@@ -245,29 +322,23 @@ export function useAudioPlayer(reciterId: string = DEFAULT_RECITER_ID) {
     });
 
     preloadNextAyah(globalAyahNumber);
-  }, [clearAdvanceTimer, configureAudio, getAudioPool, preloadNextAyah, reciterId, setPaused, setSurahPlaying]);
+    prefetchBeyondStandby(globalAyahNumber);
+  }, [clearAdvanceTimer, clearAudioElement, configureAudio, getAudioPool, prefetchBeyondStandby, preloadNextAyah, setAudioSource, setPaused, setSurahPlaying]);
   playAyahRef.current = playAyah;
 
   const stop = useCallback(() => {
     clearAdvanceTimer();
+    playbackSessionRef.current += 1;
+    prefetchedAudioBlobsRef.current.clear();
     const pool = audioPoolRef.current;
-    pool?.forEach((audio) => {
-      audio.pause();
-      audio.oncanplaythrough = null;
-      audio.onplaying = null;
-      audio.onended = null;
-      audio.onerror = null;
-      audio.ontimeupdate = null;
-      audio.removeAttribute("src");
-      audioAyahRef.current.delete(audio);
-    });
+    pool?.forEach(clearAudioElement);
     currentAyahRef.current = null;
     activeAudioIndexRef.current = 0;
     setPlayingAyah(null);
     setIsLoading(false);
     setPaused(false);
     setSurahPlaying(false);
-  }, [clearAdvanceTimer, setPaused, setSurahPlaying]);
+  }, [clearAdvanceTimer, clearAudioElement, setPaused, setSurahPlaying]);
 
   const pause = useCallback(() => {
     if (currentAyahRef.current === null) return;
@@ -291,6 +362,8 @@ export function useAudioPlayer(reciterId: string = DEFAULT_RECITER_ID) {
       setIsLoading(false);
       setPaused(false);
       setSurahPlaying(false);
+      playbackSessionRef.current += 1;
+      prefetchedAudioBlobsRef.current.clear();
     });
   }, [setPaused, setSurahPlaying]);
 
@@ -354,17 +427,11 @@ export function useAudioPlayer(reciterId: string = DEFAULT_RECITER_ID) {
   useEffect(() => {
     return () => {
       clearAdvanceTimer();
-      audioPoolRef.current?.forEach((audio) => {
-        audio.pause();
-        audio.oncanplaythrough = null;
-        audio.onplaying = null;
-        audio.onended = null;
-        audio.onerror = null;
-        audio.ontimeupdate = null;
-        audio.removeAttribute("src");
-      });
+      playbackSessionRef.current += 1;
+      prefetchedAudioBlobsRef.current.clear();
+      audioPoolRef.current?.forEach(clearAudioElement);
     };
-  }, [clearAdvanceTimer]);
+  }, [clearAdvanceTimer, clearAudioElement]);
 
   const canGoNext = playingAyah !== null && (
     !surahRangeRef.current || playingAyah < surahRangeRef.current.lastGlobal
